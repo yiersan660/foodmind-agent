@@ -2,14 +2,17 @@
 
 用户可以按手头食材找菜、查做法、改菜并连续追问，系统在多轮对话中记录并核对用户的过敏与忌口。模型基于 Qwen2.5-1.5B 微调，用 llama.cpp 量化后可在普通电脑的集成显卡上本地运行。
 
-![演示截图](assets/demo1.png)
+![演示截图](<img width="3174" height="1896" alt="demo1" src="https://github.com/user-attachments/assets/2ecee17d-f630-4335-9a60-5e100c61e553" />
+)
 
 <details>
 <summary>更多截图和演示视频</summary>
 
-![菜谱做法](assets/demo2.png)
+![菜谱做法](<img width="3152" height="1900" alt="demo2" src="https://github.com/user-attachments/assets/7540087b-865f-459b-aae4-6e447cb7c48e" />
+)
 
-![连续追问](assets/demo3.png)
+![连续追问](<img width="3198" height="1892" alt="demo3" src="https://github.com/user-attachments/assets/de21ea74-49d1-49e5-a26a-58bf32e3d2cb" />
+)
 
 
 https://github.com/user-attachments/assets/98f77830-a2c2-47be-b3ae-43a3e0e7e400
