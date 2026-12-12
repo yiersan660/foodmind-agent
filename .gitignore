@@ -1,0 +1,26 @@
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+.venv/
+venv*/
+.env
+
+# 不随仓库分发：菜谱数据、训练数据、模型权重、聊天记录、日志
+data/raw/
+data/interim/
+data/processed/
+data/gen/
+data/train/
+data/eval_mt/
+data/chats/
+data/feedback.jsonl
+data/*.jsonl
+models/
+logs/
+*.gguf
+*.safetensors
+*.bin
+*.tar.gz
+*.tar.xz
+*.zip

@@ -1,0 +1,15 @@
+# 网页和 Claude API
+gradio
+anthropic
+numpy
+pillow
+
+# 向量检索、输入理解小模型、训练与画图（可选）
+torch
+transformers
+sentence-transformers
+peft
+matplotlib
+
+# 构建知识库时繁转简（可选）
+opencc-python-reimplemented
