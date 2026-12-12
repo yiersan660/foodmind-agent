@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from .normalize import canon, clean_term, name_matches, ALIASES, SYNONYMS
 from . import context as C
-from .lexicon import (STAPLES, NONFOOD, EXTRA_WORDS, FOOD_SPOKEN, PUNCT, LEFT_OK, RIGHT_OK, COOK, DISH_SUF, AVOID_BEFORE, GONE_BEFORE, AVOID_AFTER, GONE_AFTER, LINK, HAVE_CUE, NOT_HAVE_Q, FILLER, REQS, EQUIP, COMPLAINT, COMPLAINT_RE, REFERS_ALL, MODIFY, QUESTION, QUESTION_WEAK, ON_TOPIC, NEW_DISH, REPEAT_OK, QUESTION_ONLY, LACK_ASK, DOUBT, FULL_ASK, DISH_SPAN, spoken)   # noqa: F401（别的模块从这里取）
+from .lexicon import (STAPLES, NONFOOD, EXTRA_WORDS, FOOD_SPOKEN, PUNCT, LEFT_OK, RIGHT_OK, COOK, DISH_SUF, AVOID_BEFORE, GONE_BEFORE, AVOID_AFTER, GONE_AFTER, LINK, HAVE_CUE, NOT_HAVE_Q, FILLER, REQS, EQUIP, COMPLAINT, COMPLAINT_RE, REFERS_ALL, MODIFY, QUESTION, QUESTION_WEAK, ON_TOPIC, NEW_DISH, REPEAT_OK, QUESTION_ONLY, LACK_ASK, DOUBT, FULL_ASK, DISH_SPAN, OPEN_ASK, REFERS_FOCUS, spoken)   # noqa: F401（别的模块从这里取）
 
 # ---------------- 食材识别器（词表在 lexicon.py）
 
@@ -221,6 +221,7 @@ class Diff:
     complaint: bool = False
     refers_all: bool = False
     repeat_ok: bool = False
+    new_topic: bool = False                          # 要新的菜（“有推荐的简单的菜吗”“土豆牛肉怎么做”）：和正在聊的那道菜无关
 
     def changed(self):
         return bool(self.added or self.gone or self.avoid_added or self.reqs)
@@ -252,6 +253,7 @@ class DialogState:
         self.menu_last = False  # 最新一次推荐是编号菜单（“1”就指它，哪怕只有 1 道）
         self.detailed = []      # 已经给过完整做法的菜谱 id（用户再选它时不用整份重写）
         self.taste = ""         # 用户最近说的口味（喜欢辣 / 少辣 / 不辣）：工具参数里和它矛盾的“不吃辣”会被去掉
+        self.new_topic = False  # 这一轮要新的菜：状态卡不再写“正在聊 X”（小模型看到会接着用 X 的食材）
 
     # ---- 每轮开头
     def update(self, text, kb):
@@ -322,6 +324,11 @@ class DialogState:
         d.complaint = complaint
         d.refers_all = bool(REFERS_ALL.search(t))
         d.repeat_ok = bool(REPEAT_OK.search(t))
+        f = self.focus()
+        sp = spoken(t)
+        d.new_topic = bool(f) and not (d.intent or d.full or complaint or ref.picks) and not REFERS_FOCUS.search(t) \
+            and C._core(f[1])[:4] not in t and bool(NEW_DISH.search(sp) or OPEN_ASK.search(sp))
+        self.new_topic = d.new_topic
         d.added, d.gone, d.avoid_added = (list(dict.fromkeys(x)) for x in (d.added, d.gone, d.avoid_added))
         return d, ref
 
@@ -398,7 +405,7 @@ class DialogState:
         if cons:
             parts.append("过敏/忌口 " + "、".join(cons))
         f = self.focus()
-        if f:
+        if f and not self.new_topic:
             parts.append(f"正在聊「{f[1]}」")
         return "；".join(parts)
 
@@ -425,10 +432,15 @@ class DialogState:
                          + (f"；用户没有 / 不要的 {'、'.join(gone)}：写明可以不放或用什么代替" if gone else "")
                          + (f"；用户提到的 {'、'.join(extra)}：说明怎么用进这道菜" if extra else ""))
         elif f and d.intent == "modify":
+            lack = [x for x in d.asked if self.avoid.get(x) == "没有"]
             lines.append(f"用户在问正在聊的「{f[1]}」能不能这样改" + (f"（提到 {'、'.join(d.asked)}）" if d.asked else "") +
-                         "：围绕这道菜回答能不能、怎么改、对味道和时间有什么影响，不要换成别的菜；替换食材可以用 substitute 查")
+                         "：围绕这道菜回答能不能、怎么改、对味道和时间有什么影响，不要换成别的菜；替换食材可以用 substitute 查"
+                         + (f"；用户手边没有 {'、'.join(lack)}：不要再建议加{'、'.join(lack)}（切成末、花、段的也不行），"
+                            "改用别的东西代替或直接说可以不放" if lack else ""))
         elif f and d.intent == "question":
             lines.append(f"用户在追问正在聊的「{f[1]}」：对照它的原文回答，原文怎么写就怎么说；原文没写、是你的经验的，前面加“约”或说明是经验")
+        if d.new_topic and self.focus():
+            lines.append(f"用户这一轮要的是新的菜，和前面聊的「{self.focus()[1]}」无关：不要沿用那道菜的食材，按这句话的要求重新找")
         picked = self.items()[ref.picks[0] - 1] if len(ref.picks) == 1 and 1 <= ref.picks[0] <= len(self.items()) else None
         if picked and picked[0] in self.detailed and not d.repeat_ok:
             lines.append(f"用户选的「{picked[1]}」前面已经给过完整做法：不用整份重写，简短确认，再问要不要按人数 / 口味调整")

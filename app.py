@@ -80,6 +80,7 @@ def _get_tools():
             print(f"[启动] 精选整合版 {len(extra)} 道（审核不通过 {len(bad)} 道已排除）")
         _TOOLS = TL.ToolsV3(kb)
         _TOOLS.no_limit_safe = True                      # 没有过敏忌口时不报“未解析原料”，免得老师 / 模型因此拒绝给做法
+        _TOOLS.rank_quality = True                       # 按食材找：精选版、写得完整的菜谱排前面，质量差的（用量写“随意”、夹着闲聊）靠后
         _ = _TOOLS.engine
         print(f"[启动] 知识库 {len(_TOOLS.kb)} 道菜，检索引擎就绪（{time.time() - t0:.0f} 秒）")
     return _TOOLS
@@ -135,6 +136,8 @@ def fmt_step(i, s):
         return f"{i}. 🔗 {a.get('note')}"
     if name == "_cleaned":
         return f"{i}. 🧹 删掉了 {a.get('n')} 处重复的提示"
+    if name == "_fixed_taste":
+        return f"{i}. 🧹 菜谱里没有辣的东西，去掉了“{'、'.join(a.get('removed') or [])}”的说法"
     if name == "_smalltalk":
         return f"{i}. 💬 打招呼 / 道谢，直接回了一句"
     if name == "_program_read":

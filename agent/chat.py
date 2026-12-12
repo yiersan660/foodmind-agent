@@ -429,6 +429,11 @@ class ChatSession:
         if not self.M["检查"]:                                         # 评测“只有模型”：不检查、不退回、不兜底
             return None
         final["message"] = sanitize(final.get("message"))              # “同上，但…”、工具调用残片：程序直接去掉
+        from .consistency import fix_taste
+        final["message"], cut = fix_taste(final["message"], self.tools.kb, final.get("recipes"), text, ctx.get("diff"))
+        if cut:                                                        # 没辣的菜说成“微辣”：程序直接去掉这几个字
+            self.events.append("fix_taste")
+            add("_fixed_taste", {"removed": cut}, {})
         if not final["message"] and not last_turn(turn, self.max_turns):
             ctx["level"] += 1
             add("_guard_consistency", {}, {"issues": ["回答是空的（只写了“同上”）"]})

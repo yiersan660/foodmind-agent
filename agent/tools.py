@@ -1,4 +1,5 @@
 """Agent 可调用的工具。全部纯函数、确定性、返回 JSON 可序列化 dict，便于做轨迹记录和可验证奖励。"""
+import re
 from .kb import ALLERGENS, DIETS
 
 SUBSTITUTES = {   # 受控替代表：{食材: [(替代, 理由, 适用场景)]}；Agent 只能从表里选，避免胡编
@@ -114,6 +115,25 @@ TOOL_SCHEMAS = [
 ]
 
 
+CHATTER = re.compile(r"哈哈|嘿嘿|呵呵|我家|我儿子|我女儿|我老公|我妈|宝宝爱吃|明天发|下次发|好看不|好吃不|评论|点赞|关注|收藏|小伙伴|亲们|[(（][^)）]{0,6}[｡･ω❤😋]")
+BABY = re.compile(r"宝宝|辅食|婴儿|月龄|离乳|\d+\s*[mM个]月?\s*\+|[0-9]+M")     # 宝宝辅食：大人问家常菜时不先给（要找辅食会按菜名找）
+VAGUE_QTY = re.compile(r"随意|随便|看着办|自己看|凭感觉|按喜好|根据口味")
+
+
+def quality_tier(r):
+    """0 精选版；1 写得完整；2 质量差（用量大多没写或写“随意”、做法里夹着闲聊、步骤太少）。"""
+    if str(r.get("id", "")).startswith("cur_"):
+        return 0
+    from .kb import recipe_quality
+    ings = r.get("ingredients") or []
+    raw = " ".join(str(x) for x in r.get("raw_ingredients") or [])
+    steps = " ".join(str(x) for x in r.get("steps") or [])
+    vague = len(VAGUE_QTY.findall(raw)) >= max(2, len(ings) // 2)
+    if vague or CHATTER.search(steps) or len(r.get("steps") or []) < 3 or recipe_quality(r) < 45 or BABY.search(r.get("name") or ""):
+        return 2
+    return 1
+
+
 # ======================================================================
 # 第二版工具（--tools v2）：目标是“一次调用就拿到做决定需要的信息”，减少调用次数和轮数。
 # 判断逻辑（哪些菜算含某食材、哪些算安全）和第一版完全一样，只改：返回的信息量、排序、能否批量。
@@ -122,6 +142,9 @@ class ToolsV2(Tools):
     # 返回 safe + 说明；旧的单轮评测、旧训练数据保持原样（False），结果才能和以前比。
     no_limit_safe = False
     NO_LIMIT = {"verdict": "safe", "note": "用户没有过敏或忌口，不用检查"}
+    # 按食材找时把精选版、写得完整的菜谱排前面（质量差的：用量大多写“随意 / 少许”、做法里夹着闲聊）。
+    # 网页打开；评测、造数据保持原来的排序（False），结果才能和以前比
+    rank_quality = False
 
     def _rank_key(self, rid, include, verdict):
         """相关度排序：
@@ -136,6 +159,12 @@ class ToolsV2(Tools):
             pos = next((k for k, n in enumerate(names) if name_matches(ct, n)), None)
             rel += 1.0 / (1 + pos) if pos is not None else 0.0
         r = self.kb.recs[rid]
+        if self.rank_quality:                                          # 网页：主料对得上的里面，精选版、写得完整的先给
+            main = rel >= 1 / 3 * max(1, len(include))                 # 用户的食材在原料表前 3 位（大概率是主料）
+            nm = canon(r.get("name") or "")
+            in_name = sum(1 for t in include if canon(t) in nm or (canon(t).endswith("蛋") and "蛋" in nm))   # 菜名里就有（“土豆菜”先给土豆丝、土豆饼）
+            return ({"safe": 0, "unknown": 1}.get(verdict, 2), -in_name, not main, quality_tier(r), -rel,
+                    len(r.get("unrecognized") or []), len(names), rid)
         return ({"safe": 0, "unknown": 1}.get(verdict, 2), -rel, len(r.get("unrecognized") or []), len(names), rid)
 
     def search_recipes(self, include=(), exclude=(), allergens=(), diets=(), limit=8):

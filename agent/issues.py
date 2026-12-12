@@ -29,7 +29,7 @@ CATALOG = {
     "src_qty":        Spec("说原文写了多少（1 个西红柿），和原文那一行对不上",           "退回", False, False, True, V, S),
     "adds_missing":   Spec("用户说了没有 / 不要 X，回答却让他加 X（“最后再加少量蒜末”）",   "退回", False, False, True, V, S),
     "found_but_none": Spec("这一轮查到了符合条件的菜，回答却说“暂时没有”",            "退回", False, True,  True, V, False),
-    "taste_claim":    Spec("介绍说“微辣 / 香辣”，菜谱里却没有辣的东西",                "退回", False, False, True, V, False),
+    "taste_claim":    Spec("介绍说“微辣 / 香辣”，菜谱里却没有辣的东西（网页上程序先直接去掉，这里只记录）", "记录", False, False, True, V, False),
     "unanswered":     Spec("改 / 问正在聊的菜时提到的食材，回答里没回应",               "退回", True,  False, True, V, False),
     "copy":           Spec("用户说了新内容，回答却和之前某一轮几乎一样",               "退回", False, True,  True, V, False),
     "number":         Spec("讲做法时写的时间、温度原文里没有（又没写“约”）",           "退回", False, False, True, False, False),

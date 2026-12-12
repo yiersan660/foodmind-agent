@@ -212,8 +212,9 @@ def main():
     hard = lambda tr: {h.code for h in check(kb, {"message": none, "recipes": []}, "来个番茄菜", [], ctx={"state": st, "diff": d, "ref": ref, "expects": [], "traj": tr, "focus": None})[0]}
     assert "found_but_none" in hard(tj(3)) and "found_but_none" not in hard(tj(0))
     st, d, ref = at("noodle", "🍅番茄鸡蛋面🍜", "好的")
-    assert "taste_claim" in run(st, d, ref, "推荐这道「番茄鸡蛋面」，酸甜微辣。", ["noodle"])[0]
-    assert "taste_claim" not in run(st, d, ref, "推荐这道「番茄鸡蛋面」，酸甜不辣，没有辣味。", ["noodle"])[0]
+    from ..consistency import fix_taste                                # 没辣的菜说成“微辣”：程序直接去掉（不退回）
+    assert fix_taste("推荐这道「番茄鸡蛋面」，酸甜微辣。", kb, ["noodle"]) == ("推荐这道「番茄鸡蛋面」，酸甜。", ["微辣"])
+    assert fix_taste("推荐这道「番茄鸡蛋面」，酸甜不辣，没有辣味。", kb, ["noodle"])[1] == []
     assert P._dedupe_ings(["大蒜 4 瓣", "盐 2g", "大蒜", "盐"], kb) == ["大蒜 4 瓣", "盐 2g"], P._dedupe_ings(["大蒜 4 瓣", "盐 2g", "大蒜", "盐"], kb)
     import app
     assert app.top_names([{"name": "红烧排骨"}] * 3) == "红烧排骨（3 个版本）"

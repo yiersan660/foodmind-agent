@@ -21,7 +21,8 @@ from .lexicon import (NO_SOL, UNIT_G, NAME_QUOTED, NAME_LISTED, SKIP_NAME, DENY,
 from .state import find_terms, mentions_in_answer, uses, in_source, similar, contained, vocab   # noqa: F401（vocab 给旧代码用）
 
 # 说“原文 / 这道菜本来没有 X”（X 紧跟在后面：“原文里本来就没有牛奶”“原文本来就没有这两样食材”）
-SRC_DENY = re.compile(r"(原文|原菜谱|菜谱|这道菜|这个菜|原版|本来|原本)[^。！？\n，,；;]{0,6}?(没有|没用到|没用|没放|不含|没加)(用到|用|放|加)?")
+SRC_DENY = re.compile(r"(原文|原菜谱|菜谱|这道菜|这个菜|原版|本来|原本)[^。！？\n，,；;]{0,6}?(没有|没用到|没用|没放|不含|没加|不需要|不需|无需|用不到|不用|不放|不加)(用到|用|放|加)?")   # “本来就不需要姜”也算
+SOFT_DENY = {"不需要", "不需", "无需", "用不到", "不用", "不放", "不加"}
 PRONOUN = re.compile(r"这两样|这几样|这些|它们|这两种|这几种")
 SRC_FILL = re.compile(r"和|、|及|与|或者?|跟|还有|以及|食材|东西|原料|材料|这两样|这几样|这些|它们|这两种|这几种|等|的|了|呢|啊|哦|\s")
 
@@ -63,8 +64,14 @@ def denied_in_source(msg, kb, rid, asked=()):
     """回答说“原文没有 X”，X 却是原文里有的：返回 [(X, 原文里那一行)]。"""
     out = []
     for m in SRC_DENY.finditer(msg or ""):
+        if m.group(2) in SOFT_DENY and re.search(r"(可以|可|也|能)\s*$", msg[max(0, m.start(2) - 3):m.start(2)]):
+            continue                                                  # “可以不放八角”是在说能不能省，不是说原文没有
         obj = re.split(r"[，,。！？!?\n；;：:（(）)」]", msg[m.end():m.end() + 16])[0].lstrip()
         terms = find_terms(obj, kb, strict=True, syn=True)
+        if not terms:                                                 # 单字的“姜、蒜、葱”：整个宾语就是这一个字才算
+            one = [x for x in find_terms(obj, kb, syn=True) if len(x.surface) == 1]
+            if one and not SRC_FILL.sub("", obj.replace(one[0].surface, "", 1)):
+                terms = one[:1]
         if terms and terms[0].start > 0 and not PRONOUN.match(obj):       # 后面紧跟着的不是食材（“原菜谱没有）和奶粉”）
             continue
         rest = obj
@@ -287,6 +294,31 @@ SPICY_CLAIM = re.compile(r"(微辣|香辣|麻辣|偏辣|辣味|鲜辣|酸辣|甜
 SPICY_SRC = ("辣", "椒", "姜汁", "孜然", "泡菜", "韩式", "豆瓣酱", "火锅底料", "咖喱", "芥末")         # 宁松勿严：青椒、甜椒也算
 
 
+WANT_SPICY = re.compile(r"(?<![不别没])(想|要|爱|喜欢|加|能|来点|整点)[^，,。！!？?不]{0,3}辣")   # 想吃辣（“不喜欢吃辣”“不吃辣”不算）
+
+
+def fix_taste(msg, kb, recs, user_text="", d=None):
+    """推荐菜时介绍里说“微辣 / 香辣”，可交的菜都不辣：程序直接把这几个字去掉（不退回、不花时间）。返回 (改好的回答, 去掉了什么)。"""
+    recs = [r for r in recs or [] if r in kb.recs]
+    if not msg or not recs or (d is not None and (d.intent or d.full)) or WANT_SPICY.search(user_text or "") or any(spicy(kb, r) for r in recs):
+        return msg, []
+    head, sep, rest = msg.partition("\n\n")
+    cut = []
+
+    def drop(m):
+        if re.search(r"(不|没|没有|无|不带|不会)\s*$", m.string[max(0, m.start() - 3):m.start()]):
+            return m.group(0)
+        cut.append(m.group(0))
+        return ""
+    parts = re.split(r"(「[^」]*」)", head)                            # 菜名（「酸辣土豆丝」）里的不动
+    new = "".join(p if p.startswith("「") else SPICY_CLAIM.sub(drop, p) for p in parts)
+    if not cut:
+        return msg, []
+    new = re.sub(r"[、，,]\s*(?=[，,。！!；;])|(?<=[，,、])\s*[、，,]|(?<=」)\s*[、]", "", new)
+    new = re.sub(r"(?<=」)[，,](?=[。！!])", "", new)
+    return new + sep + rest, cut
+
+
 def spicy(kb, rid):
     t = kb.recs[rid].get("name", "") + kb.blob.get(rid, "") + kb.steps_blob.get(rid, "")
     return any(w in t for w in SPICY_SRC)
@@ -393,7 +425,7 @@ def check(kb, final, user_text, seen_ids=(), have_override=None, ctx=None, scori
             if want and ok:
                 found.append(_I("found_but_none", f"这一轮的搜索找到了用上 {'、'.join(want)}、也避开了过敏忌口的菜（比如「{ok[0]['name']}」），回答却说没有：从查到的菜里挑合适的推荐"))
     # 介绍说“微辣 / 香辣”，菜谱里却没有一样辣的东西（“红烧排骨，酸甜微辣”）
-    if not scoring and recs and d is not None and not (d.intent or d.full) and "辣" not in (user_text or ""):   # 改菜、问加辣时不查
+    if not scoring and recs and d is not None and not (d.intent or d.full) and not WANT_SPICY.search(user_text or ""):   # 改菜、想吃辣时不查
         intro = strip_names(msg.split("\n\n")[0], kb, recs)
         intro = NAME_QUOTED.sub("", intro)
         m = next((x for x in SPICY_CLAIM.finditer(intro) if not re.search(r"(不|没|没有|无|不带|不会)\s*$", intro[max(0, x.start() - 3):x.start()])), None)
