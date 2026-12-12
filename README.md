@@ -11,7 +11,10 @@
 
 ![连续追问](assets/demo3.png)
 
-[▶ 演示视频（1 分钟）](assets/demo.mp4)
+
+https://github.com/user-attachments/assets/98f77830-a2c2-47be-b3ae-43a3e0e7e400
+
+
 
 </details>
 
